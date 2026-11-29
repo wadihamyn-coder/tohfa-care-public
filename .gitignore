@@ -1,0 +1,8 @@
+# Customer data and WhatsApp linked-device session keys
+/data/
+/admin.local.json
+/.env
+/.env.*
+/node_modules/
+/.npm/
+*.log

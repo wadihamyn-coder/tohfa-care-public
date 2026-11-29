@@ -1,0 +1,4 @@
+{
+  "adminTokenHash": "REPLACE_WITH_SHA256_OF_YOUR_NEW_PRIVATE_ADMIN_TOKEN",
+  "dataDir": "./data"
+}
