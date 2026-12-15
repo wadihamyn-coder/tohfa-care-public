@@ -29,7 +29,8 @@ if (!process.env.ADMIN_TOKEN && !process.env.ADMIN_TOKEN_SHA256) {
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(root, 'data'));
 const sockets = new Map();
 const states = { complaints: { state: 'not_started', qr: null }, new: { state: 'not_started', qr: null } };
-const running = new Set(), timers = new Map();
+const running = new Set(), timers = new Map(), watchdogs = new Map();
+function clearWatchdog(line){if(watchdogs.has(line)){clearTimeout(watchdogs.get(line));watchdogs.delete(line);}}
 const retry = { complaints: 0, new: 0 };
 let libs;
 async function getLibraries() {
@@ -79,17 +80,20 @@ async function connect(line, store) {
     const previous = sockets.get(line);
     if (previous && previous !== sock) try { previous.end(undefined); } catch { /* no active socket */ }
     sockets.set(line, sock);
+    clearWatchdog(line);
+    watchdogs.set(line,setTimeout(()=>{if(sockets.get(line)!==sock||!running.has(line))return;running.delete(line);sockets.delete(line);states[line]={state:'error',qr:null};try{sock.end(undefined);}catch{}},180000));
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async update => {
       try {
         if (sockets.get(line) !== sock) return;
-        if (update.qr) states[line] = { state: 'qr_ready', qr: await QRCode.toDataURL(update.qr, { margin: 2, width: 340 }) };
+        if (update.qr) { const qr=await QRCode.toDataURL(update.qr,{margin:2,width:340}); if(sockets.get(line)!==sock||states[line].state==='connected')return; states[line]={state:'qr_ready',qr}; }
         if (update.connection === 'open') {
           states[line] = { state: 'connected', qr: null };
-          running.delete(line); retry[line] = 0;
+          clearWatchdog(line); running.delete(line); retry[line] = 0;
           console.log('TOHFA WhatsApp line connected:', line);
         }
         if (update.connection === 'close') {
+          clearWatchdog(line);
           const code = update.lastDisconnect?.error?.output?.statusCode;
           states[line] = { state: code === DisconnectReason.loggedOut ? 'logged_out' : 'disconnected', qr: null };
           running.delete(line);
@@ -104,7 +108,7 @@ async function connect(line, store) {
       } catch (e) { console.error('WhatsApp connection update:', e.message); }
     });
     sock.ev.on('messages.upsert', ({ messages, type }) => {
-      if (type !== 'notify') return;
+      if (sockets.get(line)!==sock || type !== 'notify') return;
       for (const m of messages || []) {
         try {
           const number = phoneFromJid(m?.key?.remoteJid);
@@ -130,6 +134,7 @@ for (const line of ['complaints', 'new']) {
 }
 process.on('SIGTERM', () => {
   for (const timer of timers.values()) clearTimeout(timer);
+  for (const timer of watchdogs.values()) clearTimeout(timer);
   for (const sock of sockets.values()) try { sock.end(undefined); } catch { /* closed */ }
   server.close();
 });

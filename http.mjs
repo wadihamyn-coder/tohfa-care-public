@@ -80,7 +80,7 @@ export function createApp({ mode = 'qr', webhook, connect, status, port = Number
         if (!authorized(req)) return send(req, res, 401, { error: 'رمز الإدارة غير صحيح' });
         if (pathname === '/api/state' && req.method === 'GET') return send(req, res, 200, { ...store.snapshot(), mode, connections: status() });
         if (pathname === '/api/assign' && req.method === 'POST') {
-          const body = await readBody(req); const ok = store.assign(body.chatId, body.staffId);
+          const body = await readBody(req) || {}; const ok = store.assign(body.chatId, body.staffId);
           return send(req, res, ok ? 200 : 400, { ok, ...(!ok && { error: 'رقم العميل أو الموظف غير صحيح' }) });
         }
         if (pathname === '/api/employee' && req.method === 'POST') {
@@ -88,12 +88,12 @@ export function createApp({ mode = 'qr', webhook, connect, status, port = Number
           return send(req, res, employee ? 200 : 400, { ok: !!employee, employee: employee || null, ...(!employee && { error: 'بيانات الموظف غير صحيحة' }) });
         }
         if (pathname === '/api/attendance' && req.method === 'POST') {
-          const body = await readBody(req), ok = store.attendance(body.id, body.action);
+          const body = await readBody(req) || {}, ok = store.attendance(body.id, body.action);
           return send(req, res, ok ? 200 : 400, { ok, ...(!ok && { error: 'حالة الحضور غير صالحة' }) });
         }
         if (pathname === '/api/connect' && req.method === 'POST') {
           if (mode !== 'qr') return send(req, res, 400, { error: 'ربط الباركود غير متاح' });
-          const body = await readBody(req);
+          const body = await readBody(req) || {};
           if (!['complaints', 'new'].includes(body.line)) return send(req, res, 400, { error: 'رقم غير معروف' });
           try {
             await connect(body.line, store);
@@ -109,7 +109,7 @@ export function createApp({ mode = 'qr', webhook, connect, status, port = Number
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, { error: 'طريقة غير مسموحة' });
       if (pathname !== '/' && pathname !== '/index.html') return send(req, res, 404, { error: 'المسار غير موجود' });
       const filename = path.join(root, 'index.html');
-      res.writeHead(200, { ...headers(req), 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'" });
+      res.writeHead(200, { ...headers(req), 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com blob: data:; img-src 'self' data: blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       if (req.method === 'HEAD') return res.end();
       return fs.createReadStream(filename).on('error', () => res.destroy()).pipe(res);
     } catch (e) {
