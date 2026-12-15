@@ -29,16 +29,16 @@ export class Store {
   const timestamp=parseTs(time),dept=LINE_NAMES[line],text=String(body||'رسالة').slice(0,500);let c=this.state.chats.find(x=>x.key===line+':'+phone);
   const [issue,urgent]=deriveIssue(text);
   if(!c){const id=Math.max(0,...this.state.chats.map(x=>x.id))+1;c={id,key:line+':'+phone,phone:String(phone).slice(0,40),dept,staffId:null,issue,msg:text,wait:0,urgent,answered:false,receivedAt:timestamp,answeredAt:null,source:'integration'};this.state.chats.push(c)}
-  else{c.issue=issue;c.msg=text;c.urgent=urgent||c.urgent;c.answered=false;c.receivedAt=timestamp;c.answeredAt=null}
+  else{const latest=c.lastInboundAt||c.receivedAt;if(timestamp>=latest){c.issue=issue;c.msg=text;c.lastInboundAt=timestamp;}if(c.answered&&timestamp>=(c.answeredAt||0)){c.urgent=urgent;c.answered=false;c.receivedAt=timestamp;c.answeredAt=null;c.wait=0;}else if(!c.answered){c.urgent=urgent||c.urgent;c.receivedAt=Math.min(c.receivedAt,timestamp);}}
   this.write();return c;
  }
  outbound(line,phone,time,messageId){
   if(!LINE_NAMES[line])return;
   if(messageId&&this.state.seenIds.includes(line+':'+messageId))return;
   if(messageId){this.state.seenIds.push(line+':'+messageId);this.state.seenIds=this.state.seenIds.slice(-3500)}
-  const c=this.state.chats.find(x=>x.key===line+':'+phone);if(c){const timestamp=parseTs(time);if(timestamp>=c.receivedAt){c.answered=true;c.answeredAt=timestamp;c.wait=Math.max(0,Math.round((timestamp-c.receivedAt)/60000));this.write()}}return c;
+  const c=this.state.chats.find(x=>x.key===line+':'+phone);if(c){const timestamp=parseTs(time);if(!c.answered&&timestamp>=(c.lastInboundAt||c.receivedAt)){c.answered=true;c.answeredAt=timestamp;c.wait=Math.max(0,Math.round((timestamp-c.receivedAt)/60000));}}this.write();return c;
  }
- assign(id,staffId){const c=this.state.chats.find(x=>x.id===Number(id)),e=this.state.employees.find(x=>x.id===Number(staffId));if(!c||!e)return false;c.staffId=e.id;this.write();return true}
+ assign(id,staffId){const c=this.state.chats.find(x=>x.id===Number(id)),e=this.state.employees.find(x=>x.id===Number(staffId));if(!c)return false;if(staffId===null){c.staffId=null;this.write();return true;}if(!e||e.dept!==c.dept)return false;c.staffId=e.id;this.write();return true}
  employee(value){
   const {id,name,dept,start,end,workDays,deviceLabel}=value||{};if(typeof name!=='string'||!name.trim()||name.length>60||!Object.values(LINE_NAMES).includes(dept)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))return false;
   const days=Array.isArray(workDays)?workDays:[0,1,2,3,4,5,6];if(!days.length||days.length>7||days.some(d=>!Number.isInteger(d)||d<0||d>6)||new Set(days).size!==days.length)return false;
