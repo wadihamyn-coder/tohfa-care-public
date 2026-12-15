@@ -98,3 +98,6 @@ test('store persists after process restart and ignores duplicate events', () => 
     assert.equal(second.snapshot().chats[0].wait, 1);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
+
+test('waiting starts at first unanswered message and first response is preserved',()=>{const folder=makeTmp();try{const store=new Store(folder);store.inbound('new','966500000000','hello',1770000000,'a');store.inbound('new','966500000000','again',1770000120,'b');store.outbound('new','966500000000',1770000180,'c');store.outbound('new','966500000000',1770000300,'d');const chat=store.snapshot().chats[0];assert.equal(chat.wait,3);assert.equal(chat.answeredAt,1770000180000);store.inbound('new','966500000000','new question',1770000360,'e');assert.equal(store.snapshot().chats[0].answered,false);assert.equal(store.snapshot().chats[0].receivedAt,1770000360000);}finally{rmSync(folder,{recursive:true,force:true})}});
+test('server-hosted UI permits its script and keeps frame protection',async()=>{await withServer(async({base})=>{const r=await fetch(base+'/');assert.equal(r.status,200);const csp=r.headers.get('content-security-policy');assert.match(csp,/script-src/);assert.match(csp,/frame-ancestors 'none'/);await r.text();});});
